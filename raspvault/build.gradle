@@ -1,0 +1,105 @@
+plugins {
+    alias(libs.plugins.android.library)
+    id 'maven-publish'
+}
+
+android {
+    namespace 'com.vishal.raspvault'
+    compileSdk 36
+    ndkVersion "28.0.13004108"
+    defaultConfig {
+        minSdk 24
+
+        aarMetadata {
+            minCompileSdk 24
+        }
+
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+        }
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        consumerProguardFiles "consumer-rules.pro"
+
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+            version "3.22.1"
+        }
+    }
+
+    buildTypes {
+        debug {
+            consumerProguardFiles 'consumer-rules-debug.pro'
+            externalNativeBuild {
+                cmake {
+                    arguments '-DANDROID_STL=none',
+                            '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                }
+            }
+        }
+        release {
+            minifyEnabled false
+            // Obfuscation is left to the target app's R8 build
+            externalNativeBuild {
+                cmake {
+                    arguments '-DANDROID_STL=none',
+                            '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                }
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    buildFeatures {
+        prefabPublishing true
+        buildConfig true
+    }
+
+    prefab {
+        raspvault {
+            headers "src/main/cpp/include"
+        }
+    }
+
+    publishing {
+        singleVariant('release') {
+            withSourcesJar()
+        }
+        singleVariant('debug')
+    }
+}
+
+publishing {
+    publications {
+        release(MavenPublication) {
+            groupId = 'com.vishal.secutiry'
+            artifactId = 'raspvault'
+            version = '1.0.0'
+            afterEvaluate { from components.release }
+        }
+        debugVariant(MavenPublication) {
+            groupId = 'com.vishal.secutiry'
+            artifactId = 'raspvault'
+            version = '1.0.0-debug'
+            afterEvaluate { from components.debug }
+        }
+    }
+    repositories {
+        mavenLocal()
+        // Add your private Maven / Artifactory / GitHub Packages URL here for team distribution
+    }
+}
+
+dependencies {
+//    implementation libs.appcompat
+//    implementation libs.material
+    testImplementation libs.junit
+    androidTestImplementation libs.espresso.core
+    androidTestImplementation libs.ext.junit
+}
