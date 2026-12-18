@@ -21,6 +21,12 @@ namespace rasp {
         uint8_t cert_sha256[32];
     };
 
+    void fill_rasp_config(RaspConfig& out_cfg,
+            uint8_t env,
+            const char* package_name,
+            const char* app_name,
+            const uint8_t* cert_sha256);
+
     bool decrypt_and_parse_config(const uint8_t* raw, size_t raw_len, RaspConfig& out_cfg);
 
 } // namespace rasp

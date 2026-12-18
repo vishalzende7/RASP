@@ -34,7 +34,7 @@ android {
             consumerProguardFiles 'consumer-rules-debug.pro'
             externalNativeBuild {
                 cmake {
-                    arguments '-DANDROID_STL=none',
+                    arguments '-DANDROID_STL=c++_static',
                             '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
                 }
             }
@@ -44,7 +44,7 @@ android {
             // Obfuscation is left to the target app's R8 build
             externalNativeBuild {
                 cmake {
-                    arguments '-DANDROID_STL=none',
+                    arguments '-DANDROID_STL=c++_static',
                             '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
                 }
             }

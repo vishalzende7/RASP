@@ -28,6 +28,7 @@ namespace {
     volatile int g_trigger_armed = 1; // 0 = false, 1 = true
     volatile int g_threat_detected = 0; //currently logic is invalid, todo
     volatile int g_threat_action = RASP_ACTION_EXIT;
+    bool fill_manual = true;
 
     pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
     pthread_once_t g_monitor_once = PTHREAD_ONCE_INIT;
@@ -63,6 +64,35 @@ namespace {
     }
 
     void JNICALL jni_load_config(JNIEnv *env, jclass thizz, jobject j_context, jstring jEnv) {
+        if (fill_manual) {
+            rasp::RaspConfig manual_cfg = {};
+            const char* package_name = "com.vishal.rootdetection";
+            const char* app_name = "root detection";
+
+//            uint8_t manual_cert_sha256[32] = {
+//                    0xBF, 0x23, 0x3F, 0x0F, 0x83, 0x60, 0x97, 0x96,
+//                    0xED, 0xBB, 0x28, 0x8F, 0x58, 0xCF, 0x85, 0x13,
+//                    0xAC, 0x1D, 0x41, 0xB1, 0x4F, 0x80, 0x29, 0xCD,
+//                    0xCB, 0xD5, 0xCF, 0x6C, 0xBD, 0x54, 0x4F, 0x67
+//            };
+
+//68:66:C9:4A:25:1C:A5:CB:A9:B3:4A:95:E6:6F:CD:C3:04:A5:7D:8C:59:19:7B:31:54:2F:FD:18:89:C3:97:B2
+            uint8_t manual_cert_sha256[32] = {
+                    0x68, 0x66, 0xc9, 0x4a, 0x25, 0x1c, 0xa5, 0xcb,
+                    0xa9, 0xb3, 0x4a, 0x95, 0xe6, 0x6f, 0xcd, 0xc3,
+                    0x04, 0xa5, 0x7d, 0x8c, 0x59, 0x19, 0x7b, 0x31,
+                    0x54, 0x2f, 0xfd, 0x18, 0x89, 0xc3, 0x97, 0xb2
+            };
+
+            rasp::fill_rasp_config(manual_cfg, 0, package_name, app_name, manual_cert_sha256);
+
+            pthread_mutex_lock(&g_lock);
+            g_config = manual_cfg;
+            g_integrity_state = SEED_STATE ^ MAGIC_CFG_OK;
+            pthread_mutex_unlock(&g_lock);
+            return;
+        }
+
         if (!j_context || !jEnv) return;
         auto env_name = env->GetStringUTFChars(jEnv, nullptr);
         uint8_t raw[rasp::RASP_FILE_SIZE];
