@@ -45,7 +45,7 @@ namespace rasp {
     }
 
     bool probe_mounts_clean() {
-        int fd = raw_open_ro("/proc/self/mounts");
+        int fd = raw_open_ro("/proc/self/mountinfo");
         if (fd < 0) return true;
 
         char buf[4096];
@@ -53,9 +53,7 @@ namespace rasp {
         bool clean = true;
         while ((n = read(fd, buf, sizeof(buf) - 1)) > 0) {
             buf[n] = '\0';
-            if (strstr(buf, "magisk") || strstr(buf, "core/mirror") ||
-                strstr(buf, "core/img") || strstr(buf, "ksu") ||
-                strstr(buf, "kernelsu") || strstr(buf, "apatch")) {
+            if (strstr(buf, "/su") || strstr(buf, "/magisk")) {
                 clean = false;
                 break;
             }
