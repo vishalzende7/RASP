@@ -192,6 +192,7 @@ void rasp_vault_configure(RaspThreatAction action) {
 }
 __attribute__((visibility("default")))
 int rasp_vault_verify(void) {
+    rasp::i("Verifying App %d", g_integrity_state);
     if (g_integrity_state == EXPECTED_CLEAN_MASK && !g_threat_detected) {
         return 1;
     }

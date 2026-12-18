@@ -3,11 +3,14 @@
 //
 
 #include "rasp_probes.h"
+#include "utils.h"
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include <errno.h>
+#include <sys/system_properties.h>
 
 namespace rasp {
     namespace {
@@ -24,13 +27,41 @@ namespace rasp {
 
     bool probe_root_clean() {
         static const char* const su_paths[] = {
-                "/system/bin/su", "/system/xbin/su", "/sbin/su",
-                "/vendor/bin/su", "/data/adb/magisk", "/data/adb/ksu", "/data/adb/ap"
+                "/system/bin/su",
+                "/system/xbin/su",
+                "/sbin/su",
+                "/vendor/bin/su",
+                "/vendor/xbin/su",
+                "/system/sd/xbin/su",
+                "/system/bin/failsafe/su",
+                "/data/local/su",
+                "/data/local/bin/su",
+                "/data/local/xbin/su"
         };
         for (size_t i = 0; i < sizeof(su_paths) / sizeof(su_paths[0]); ++i) {
             if (raw_exists(su_paths[i])) return false;
         }
         return true;
+    }
+
+    bool probe_mounts_clean() {
+        int fd = raw_open_ro("/proc/self/mounts");
+        if (fd < 0) return true;
+
+        char buf[4096];
+        ssize_t n;
+        bool clean = true;
+        while ((n = read(fd, buf, sizeof(buf) - 1)) > 0) {
+            buf[n] = '\0';
+            if (strstr(buf, "magisk") || strstr(buf, "core/mirror") ||
+                strstr(buf, "core/img") || strstr(buf, "ksu") ||
+                strstr(buf, "kernelsu") || strstr(buf, "apatch")) {
+                clean = false;
+                break;
+            }
+        }
+        close(fd);
+        return clean;
     }
 
     bool probe_tracer_clean() {
@@ -66,7 +97,7 @@ namespace rasp {
     }
 
     bool probe_all_runtime_clean() {
-        return probe_root_clean() && probe_tracer_clean() && probe_maps_clean();
+        return probe_root_clean() && probe_mounts_clean() && probe_tracer_clean() && probe_maps_clean();
     }
 
 } // namespace rasp
