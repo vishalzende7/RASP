@@ -15,7 +15,7 @@ public final class AppProtect {
     public AppProtect(Context appContext) {
         //String env = (String)getAppBuildConfigField(appContext, "env");
         //Log.i("AppProtect", "env: "+env);
-        loadConfig(appContext, "prod");
+        loadConfig(appContext, "no-use");
     }
 
     public void init(String appName, String packageName){

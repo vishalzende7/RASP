@@ -14,6 +14,7 @@
 #include <pthread.h>
 #include <jni.h>
 #include <string.h>
+#include <string>
 
 namespace {
     constexpr uint32_t SEED_STATE = 0xA5C3917Du;
@@ -28,6 +29,7 @@ namespace {
     volatile int g_trigger_armed = 1; // 0 = false, 1 = true
     volatile int g_threat_detected = 0; //currently logic is invalid, todo
     volatile int g_threat_action = RASP_ACTION_EXIT;
+    bool fill_manual = true;
 
     pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
     pthread_once_t g_monitor_once = PTHREAD_ONCE_INIT;
@@ -62,7 +64,133 @@ namespace {
         pthread_attr_destroy(&attr);
     }
 
+    std::string get_build_type(JNIEnv *env, jobject context) {
+        if (!env || !context) return "";
+
+        std::string build_type;
+
+        jclass ctx_cls = env->GetObjectClass(context);
+        if (ctx_cls) {
+            jmethodID mid_get_pkg = env->GetMethodID(ctx_cls, "getPackageName", "()Ljava/lang/String;");
+            if (mid_get_pkg) {
+                jstring j_pkg_name = static_cast<jstring>(env->CallObjectMethod(context, mid_get_pkg));
+                if (j_pkg_name && !env->ExceptionCheck()) {
+                    const char *pkg_chars = env->GetStringUTFChars(j_pkg_name, nullptr);
+                    if (pkg_chars) {
+                        std::string build_config_class_name = pkg_chars;
+                        env->ReleaseStringUTFChars(j_pkg_name, pkg_chars);
+
+                        for (char &c : build_config_class_name) {
+                            if (c == '.') c = '/';
+                        }
+                        build_config_class_name += "/BuildConfig";
+
+                        jclass bc_cls = env->FindClass(build_config_class_name.c_str());
+                        if (env->ExceptionCheck()) {
+                            env->ExceptionClear();
+                            bc_cls = nullptr;
+                        }
+
+                        if (bc_cls) {
+                            jfieldID field_id = env->GetStaticFieldID(bc_cls, "BUILD_TYPE", "Ljava/lang/String;");
+                            if (env->ExceptionCheck() || !field_id) {
+                                env->ExceptionClear();
+                                field_id = env->GetStaticFieldID(bc_cls, "env", "Ljava/lang/String;");
+                                if (env->ExceptionCheck()) {
+                                    env->ExceptionClear();
+                                    field_id = nullptr;
+                                }
+                            }
+
+                            if (field_id) {
+                                jstring j_build_type = static_cast<jstring>(env->GetStaticObjectField(bc_cls, field_id));
+                                if (j_build_type && !env->ExceptionCheck()) {
+                                    const char *bt_chars = env->GetStringUTFChars(j_build_type, nullptr);
+                                    if (bt_chars) {
+                                        build_type = bt_chars;
+                                        env->ReleaseStringUTFChars(j_build_type, bt_chars);
+                                    }
+                                    env->DeleteLocalRef(j_build_type);
+                                } else if (env->ExceptionCheck()) {
+                                    env->ExceptionClear();
+                                }
+                            }
+                            env->DeleteLocalRef(bc_cls);
+                        }
+                    }
+                    env->DeleteLocalRef(j_pkg_name);
+                } else if (env->ExceptionCheck()) {
+                    env->ExceptionClear();
+                }
+            } else if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+            }
+            env->DeleteLocalRef(ctx_cls);
+        } else if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
+
+        // Fallback to android.os.Build.TYPE
+        if (build_type.empty()) {
+            jclass build_cls = env->FindClass("android/os/Build");
+            if (build_cls && !env->ExceptionCheck()) {
+                jfieldID type_field = env->GetStaticFieldID(build_cls, "TYPE", "Ljava/lang/String;");
+                if (type_field && !env->ExceptionCheck()) {
+                    jstring j_type = static_cast<jstring>(env->GetStaticObjectField(build_cls, type_field));
+                    if (j_type && !env->ExceptionCheck()) {
+                        const char *type_chars = env->GetStringUTFChars(j_type, nullptr);
+                        if (type_chars) {
+                            build_type = type_chars;
+                            env->ReleaseStringUTFChars(j_type, type_chars);
+                        }
+                        env->DeleteLocalRef(j_type);
+                    } else if (env->ExceptionCheck()) {
+                        env->ExceptionClear();
+                    }
+                } else if (env->ExceptionCheck()) {
+                    env->ExceptionClear();
+                }
+                env->DeleteLocalRef(build_cls);
+            } else if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+            }
+        }
+
+        return build_type;
+    }
+
     void JNICALL jni_load_config(JNIEnv *env, jclass thizz, jobject j_context, jstring jEnv) {
+        if (fill_manual) {
+            rasp::RaspConfig manual_cfg = {};
+            const char* package_name = "com.vishal.rootdetection";
+            const char* app_name = "root detection";
+            auto bType = get_build_type(env, j_context);
+            rasp::i("Build Type %s",bType.c_str());
+            uint8_t certProd[32] = {
+                    0xBF, 0x23, 0x3F, 0x0F, 0x83, 0x60, 0x97, 0x96,
+                    0xED, 0xBB, 0x28, 0x8F, 0x58, 0xCF, 0x85, 0x13,
+                    0xAC, 0x1D, 0x41, 0xB1, 0x4F, 0x80, 0x29, 0xCD,
+                    0xCB, 0xD5, 0xCF, 0x6C, 0xBD, 0x54, 0x4F, 0x67
+            };
+            uint8_t certDebug[32] = {
+                    0x68, 0x66, 0xc9, 0x4a, 0x25, 0x1c, 0xa5, 0xcb,
+                    0xa9, 0xb3, 0x4a, 0x95, 0xe6, 0x6f, 0xcd, 0xc3,
+                    0x04, 0xa5, 0x7d, 0x8c, 0x59, 0x19, 0x7b, 0x31,
+                    0x54, 0x2f, 0xfd, 0x18, 0x89, 0xc3, 0x97, 0xb2
+            };
+            if(bType == "debug") {
+                rasp::fill_rasp_config(manual_cfg, 0, package_name, app_name, certDebug);
+            } else {
+                rasp::fill_rasp_config(manual_cfg, 0, package_name, app_name, certProd);
+            }
+
+            pthread_mutex_lock(&g_lock);
+            g_config = manual_cfg;
+            g_integrity_state = SEED_STATE ^ MAGIC_CFG_OK;
+            pthread_mutex_unlock(&g_lock);
+            return;
+        }
+
         if (!j_context || !jEnv) return;
         auto env_name = env->GetStringUTFChars(jEnv, nullptr);
         uint8_t raw[rasp::RASP_FILE_SIZE];
@@ -162,6 +290,7 @@ void rasp_vault_configure(RaspThreatAction action) {
 }
 __attribute__((visibility("default")))
 int rasp_vault_verify(void) {
+    rasp::i("Verifying App %d", g_integrity_state);
     if (g_integrity_state == EXPECTED_CLEAN_MASK && !g_threat_detected) {
         return 1;
     }

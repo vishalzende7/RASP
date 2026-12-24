@@ -19,6 +19,34 @@ namespace rasp {
 
     } // namespace
 
+    /**
+     * Helper to manually populate a RaspConfig struct.
+     */
+    void fill_rasp_config(RaspConfig& out_cfg,
+                          uint8_t env,
+                          const char* package_name,
+                          const char* app_name,
+                          const uint8_t* cert_sha256) {
+        memset(&out_cfg, 0, sizeof(out_cfg));
+        out_cfg.env = env;
+
+        if (package_name) {
+            strncpy(out_cfg.package_name, package_name, sizeof(out_cfg.package_name) - 1);
+            out_cfg.package_name[sizeof(out_cfg.package_name) - 1] = '\0';
+        }
+
+        if (app_name) {
+            strncpy(out_cfg.app_name, app_name, sizeof(out_cfg.app_name) - 1);
+            out_cfg.app_name[sizeof(out_cfg.app_name) - 1] = '\0';
+        }
+
+        if (cert_sha256) {
+            memcpy(out_cfg.cert_sha256, cert_sha256, sizeof(out_cfg.cert_sha256));
+        }
+
+        out_cfg.loaded = 1;
+    }
+
     bool decrypt_and_parse_config(const uint8_t* raw, size_t raw_len, RaspConfig& out_cfg) {
         if (!raw || raw_len != RASP_FILE_SIZE) return false;
         if (memcmp(raw, "RSPF", 4) != 0) return false;
